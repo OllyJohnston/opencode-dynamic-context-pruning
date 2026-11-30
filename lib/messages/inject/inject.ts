@@ -38,12 +38,21 @@ export const injectCompressNudges = (
     messages: WithParts[],
     prompts: RuntimePrompts,
     compressionPriorities?: CompressionPriorityMap,
+    // V2 calls this from both the "context" and "compaction" hooks. New anchors
+    // are only created for "context"; compaction re-applies existing ones.
+    // V1 callers omit this and keep the original create-anchors behaviour.
+    createAnchors = true,
 ): void => {
     if (compressPermission(state, config) === "deny") {
         return
     }
 
     if (state.manualMode) {
+        return
+    }
+
+    if (!createAnchors) {
+        applyAnchoredNudges(state, config, messages, prompts, compressionPriorities)
         return
     }
 

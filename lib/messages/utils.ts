@@ -208,7 +208,12 @@ export const stripHallucinationsFromString = (text: string): string => {
     return withoutInjectedSuffix.replace(DCP_PAIRED_TAG_REGEX, "").replace(DCP_UNPAIRED_TAG_REGEX, "")
 }
 
-export const stripHallucinations = (messages: WithParts[]): void => {
+/**
+ * @param _idFormat  V2 passes the host's tag format ("compact"). V1 omits it.
+ *   Retained for signature parity with the V2 adapter; V1 stripping is
+ *   format-agnostic, so behaviour is unchanged.
+ */
+export const stripHallucinations = (messages: WithParts[], _idFormat?: "xml" | "compact"): void => {
     for (const message of messages) {
         for (const part of message.parts) {
             if (part.type === "text" && typeof part.text === "string") {

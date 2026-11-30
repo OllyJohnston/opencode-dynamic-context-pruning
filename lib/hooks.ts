@@ -41,6 +41,15 @@ import { checkSession, ensureSessionInitialized, saveSessionState, syncToolCache
 import { cacheSystemPromptTokens } from "./ui/utils"
 import { sendUnifiedNotification } from "./ui/notification"
 
+// Re-exported for the V2 adapter. These live in their own modules already; this
+// block only makes them discoverable from the hooks surface and changes no V1
+// behaviour, exports or side effects.
+export { syncCompressPermissionState } from "./compress-permission"
+export { cacheSystemPromptTokens } from "./ui/utils"
+export { filterMessagesInPlace } from "./messages/shape"
+export { stripStaleMetadata } from "./messages/reasoning-strip"
+export { sendUnifiedNotification } from "./ui/notification"
+
 const INTERNAL_AGENT_SIGNATURES = [
     "You are a title generator",
     "You are a helpful AI assistant tasked with summarizing conversations",

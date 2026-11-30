@@ -133,4 +133,19 @@ const server: Plugin = (async (ctx) => {
     }
 }) satisfies Plugin
 
-export default server
+import { setup as setupV2 } from "./lib/v2"
+
+/**
+ * Dual entrypoint.
+ *
+ * V1 hosts call the default export as a function and use the returned hook
+ * object, exactly as before. V2 hosts call `setup()` on a definition carrying a
+ * stable `id`. Both share the same pipeline implementation.
+ */
+const definition = {
+    id: "opencode-dcp",
+    setup: setupV2,
+    server,
+}
+
+export default definition
