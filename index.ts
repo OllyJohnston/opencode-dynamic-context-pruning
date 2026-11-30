@@ -142,18 +142,18 @@ import { setup as setupV2 } from "./lib/v2"
  * object, exactly as before. V2 hosts call `setup()` on a definition carrying a
  * stable `id`. Both share the same pipeline implementation.
  */
-const definition = {
+/**
+ * Dual-host entrypoint.
+ *
+ * V2 requires a plain object default export `{ id, setup }`. V1 hosts read the
+ * same object's `server` property (or the named `server` export) instead of
+ * relying on the default being callable.
+ */
+const plugin = {
     id: "opencode-dcp",
     setup: setupV2,
     server,
 }
 
-// The definition is callable so V2's plugin loader (and any V1-style
-// `typeof === "function"` check) still sees a function, while `.id`/`.setup`
-// serve V2 hosts. A plain object would be rejected by such loaders.
-const plugin = Object.assign(
-    (...args: Parameters<typeof server>) => server(...args),
-    definition,
-)
-
+export { server }
 export default plugin
