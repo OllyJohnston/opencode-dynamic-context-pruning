@@ -63,8 +63,26 @@ type HookEvent = {
     tools: Record<string, unknown>
 }
 
-/** V1-shaped client facade so existing helpers keep working unmodified. */
-function createClient(ctx: Plugin.Context) {
+/**
+ * V1-shaped client facade so existing helpers keep working unmodified.
+ *
+ * `isInsideHook` guards against re-entrancy: DCP's notification helpers run
+ * from inside the `context` hook, and injecting a synthetic message there would
+ * start a new turn while the current one is still being assembled.
+ */
+function createClient(
+    ctx: Plugin.Context,
+    logger: () => Logger,
+    isInsideHook: () => boolean,
+) {
+    const log = () => {
+        try {
+            return logger()
+        } catch {
+            return undefined
+        }
+    }
+
     return {
         session: {
             get: async ({ path }: { path: { id: string } }) => ({
@@ -77,9 +95,44 @@ function createClient(ctx: Plugin.Context) {
                 ])
                 return { data: history(entries as HistoryEntry[], session as SessionView) }
             },
+            /**
+             * V1's `noReply: true` user message maps to V2's `session.synthetic`,
+             * which appends a display-only message without triggering a reply.
+             * Outside the hook this is the correct user-facing notification
+             * channel; inside the hook we must not start a nested turn, so fall
+             * back to structured logging.
+             */
+            prompt: async (input: {
+                path: { id: string }
+                body: { noReply?: boolean; parts?: Array<{ type: string; text?: string }> }
+            }) => {
+                const text = (input.body.parts ?? [])
+                    .filter((part) => part.type === "text")
+                    .map((part) => part.text ?? "")
+                    .join("\n")
+
+                if (isInsideHook()) {
+                    log()?.debug("notification suppressed inside hook", { length: text.length })
+                    return {}
+                }
+
+                try {
+                    return await ctx.session.synthetic({
+                        sessionID: input.path.id,
+                        text,
+                        description: "DCP notification",
+                        metadata: { dcp: true, ignored: true },
+                    })
+                } catch (error) {
+                    log()?.warn("synthetic message injection unavailable", {
+                        error: error instanceof Error ? error.message : String(error),
+                        length: text.length,
+                    })
+                    return {}
+                }
+            },
         },
-        // V2 exposes no ignored/display-only message channel, so user-facing
-        // reports degrade to the debug log instead of the transcript.
+        // Toasts stay latency-sensitive; log them rather than blocking a turn.
         tui: {
             showToast: async (input: { body: { message: string } }) => {
                 console.warn(`DCP: ${input.body.message}`)
@@ -108,7 +161,14 @@ export async function setup(ctx: Plugin.Context) {
 
     const logger = new Logger(config.debug)
     const prompts = new PromptStore(logger, ctx.location.directory, config.experimental.customPrompts)
-    const client = createClient(ctx)
+    // Set while a context/compaction hook is assembling a request so
+    // notification injection cannot start a nested turn.
+    let insideHook = false
+    const client = createClient(
+        ctx,
+        () => logger,
+        () => insideHook,
+    )
 
     const sessions = new Map<string, SessionState>()
     const queues = new Map<string, Promise<unknown>>()
@@ -169,14 +229,32 @@ export async function setup(ctx: Plugin.Context) {
 
     async function transform(event: HookEvent, kind: "context" | "compaction") {
         const state = stateFor(event.sessionID)
-        state.sessionId = event.sessionID
-        state.modelContextLimit = limits.get(`${event.model.providerID}/${event.model.id}`)
-        state.systemPromptTokens = countTokens(event.system.map((part) => part.text).join("\n"))
 
         const entries = (await ctx.session.context({ sessionID: event.sessionID })) as HistoryEntry[]
         const session = (await ctx.session.get({ sessionID: event.sessionID })) as SessionView
-        state.isSubAgent = isSubAgentSession(session)
         const view = project(event.messages, entries, session)
+
+        // V1 calls checkSession inside its transform handler, so persisted
+        // blocks survive across turns. V2 must do the same: without this the
+        // in-memory state is rebuilt and syncCompressionBlocks deactivates
+        // every block whose originating compress message is no longer present
+        // in the current request.
+        //
+        // Do NOT assign state.sessionId before this: checkSession keys off it
+        // to decide whether to (re)load, and a pre-set id skips the load.
+        await checkSession(
+            client as never,
+            state,
+            logger,
+            view.messages,
+            config.manualMode.enabled,
+        )
+
+        // ensureSessionInitialized -> resetSessionState clears these, so set
+        // them only after the session has been (re)initialised.
+        state.modelContextLimit = limits.get(`${event.model.providerID}/${event.model.id}`)
+        state.systemPromptTokens = countTokens(event.system.map((part) => part.text).join("\n"))
+        state.isSubAgent = isSubAgentSession(session)
 
         // Strip assistant text suffixes here: V2 has no `experimental.text.complete`.
         stripHallucinations(view.messages)
@@ -245,7 +323,12 @@ export async function setup(ctx: Plugin.Context) {
                     delete hookEvent.tools.compress
                     return
                 }
-                await transform(hookEvent, kind)
+                insideHook = true
+                try {
+                    await transform(hookEvent, kind)
+                } finally {
+                    insideHook = false
+                }
             }),
         )
     }
