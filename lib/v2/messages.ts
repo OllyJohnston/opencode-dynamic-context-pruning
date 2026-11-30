@@ -21,6 +21,11 @@ type Part = WithParts["parts"][number]
 /** Minimal session projection we depend on (avoids pinning the full Session.Info brand). */
 export interface SessionView {
     id: string
+    /**
+     * Present and non-empty for child/subagent sessions in OpenCode V2. A
+     * subagent session is identified by a parentID, not by a boolean flag.
+     */
+    parentID?: string | null
     agent?: string
     model?: { providerID?: string; id?: string; variant?: string }
 }

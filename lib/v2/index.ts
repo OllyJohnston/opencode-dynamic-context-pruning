@@ -39,7 +39,20 @@ import { stripStaleMetadata } from "../messages/reasoning-strip"
 import { countTokens } from "../token-utils"
 import { matchesGlob } from "../protected-patterns"
 import type { RuntimePrompts } from "../prompts/store"
+import { analyzeContextTokens } from "../commands/context"
+import { buildStatsReport } from "../commands/stats"
 import { history, project, type HistoryEntry, type SessionView } from "./messages"
+import { rpc } from "./rpc"
+
+/**
+ * A subagent session is one started by a parent, so a non-empty `parentID` is
+ * the authoritative signal in V2. We deliberately do not infer it from agent
+ * naming, which is host-configurable.
+ */
+function isSubAgentSession(session: SessionView): boolean {
+    const parent = session.parentID
+    return typeof parent === "string" && parent.length > 0
+}
 
 type HookEvent = {
     sessionID: string
@@ -140,7 +153,8 @@ export async function setup(ctx: Plugin.Context) {
             config.manualMode.enabled,
         )
         await checkSession(client as never, state, logger, messages, config.manualMode.enabled)
-        state.isSubAgent = false
+        // A child session carries its parent's ID; that is the V2 subagent signal.
+        state.isSubAgent = isSubAgentSession(session as SessionView)
         return { state, entries, session, messages, selected }
     }
 
@@ -161,6 +175,7 @@ export async function setup(ctx: Plugin.Context) {
 
         const entries = (await ctx.session.context({ sessionID: event.sessionID })) as HistoryEntry[]
         const session = (await ctx.session.get({ sessionID: event.sessionID })) as SessionView
+        state.isSubAgent = isSubAgentSession(session)
         const view = project(event.messages, entries, session)
 
         // Strip assistant text suffixes here: V2 has no `experimental.text.complete`.
@@ -220,9 +235,13 @@ export async function setup(ctx: Plugin.Context) {
         await ctx.session.hook(kind, (event) =>
             serial(event.sessionID, async () => {
                 const hookEvent = event as unknown as HookEvent
-                const state = stateFor(hookEvent.sessionID)
-                const isSubAgent = false // V2 session identity carries no subagent marker
-                if (!config.experimental.allowSubAgents && isSubAgent) {
+                // Read the session first: subagent status comes from parentID.
+                const session = (await ctx.session.get({
+                    sessionID: hookEvent.sessionID,
+                })) as SessionView
+                const subAgent = isSubAgentSession(session)
+                if (!config.experimental.allowSubAgents && subAgent) {
+                    // Remove the tool for this request only; DCP must not run in children.
                     delete hookEvent.tools.compress
                     return
                 }
@@ -352,6 +371,49 @@ export async function setup(ctx: Plugin.Context) {
             }
         })
     }
+
+    await ctx.rpc.register(rpc, {
+        status: async () => ({ enabled: config.commands.enabled }),
+        snapshot: (input) =>
+            serial((input as { sessionID: string }).sessionID, async () => {
+                const { state, messages } = await load((input as { sessionID: string }).sessionID)
+                // Same pure data layer the V1 chat commands format.
+                const context = analyzeContextTokens(state, messages)
+                const stats = await buildStatsReport(state, logger)
+                const canCompress =
+                    (state.compressPermission ?? config.compress.permission) !== "deny" &&
+                    (!state.isSubAgent || config.experimental.allowSubAgents)
+                return {
+                    manualMode: !!state.manualMode,
+                    canCompress,
+                    isSubAgent: state.isSubAgent,
+                    ...((state.compressPermission ?? config.compress.permission) === "ask"
+                        ? { blockedReason: "Permission 'ask' prompts on each compress call." }
+                        : {}),
+                    context,
+                    stats: {
+                        sessionTokens: stats.sessionTokens,
+                        sessionSummaryTokens: stats.sessionSummaryTokens,
+                        sessionDurationMs: stats.sessionDurationMs,
+                        sessionTools: stats.sessionTools,
+                        sessionMessages: stats.sessionMessages,
+                        allTime: {
+                            totalTokens: stats.allTime.totalTokens,
+                            totalTools: stats.allTime.totalTools,
+                            totalMessages: stats.allTime.totalMessages,
+                            sessionCount: stats.allTime.sessionCount,
+                        },
+                    },
+                }
+            }),
+        manual: (input) =>
+            serial((input as { sessionID: string }).sessionID, async () => {
+                const { state } = await load((input as { sessionID: string }).sessionID)
+                state.manualMode = (input as { enabled: boolean }).enabled ? "active" : false
+                await saveSessionState(state, logger)
+                return {}
+            }),
+    })
 
     logger.info("DCP V2 initialized")
     return () => {

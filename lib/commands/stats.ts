@@ -11,6 +11,16 @@ import { loadAllSessionStats, type AggregatedStats } from "../state/persistence"
 import { getCurrentParams } from "../token-utils"
 import { getActiveCompressionTargets } from "./compression-targets"
 
+/** Structured, display-agnostic stats. Shared by the V1 chat formatter and V2 RPC. */
+export interface StatsReport {
+    sessionTokens: number
+    sessionSummaryTokens: number
+    sessionTools: number
+    sessionMessages: number
+    sessionDurationMs: number
+    allTime: AggregatedStats
+}
+
 export interface StatsCommandContext {
     client: any
     state: SessionState
@@ -19,7 +29,7 @@ export interface StatsCommandContext {
     messages: WithParts[]
 }
 
-function formatStatsMessage(
+export function formatStatsMessage(
     sessionTokens: number,
     sessionSummaryTokens: number,
     sessionTools: number,
@@ -89,10 +99,14 @@ function formatCompressionTime(ms: number): string {
     return `${minutes}m ${seconds}s`
 }
 
-export async function handleStatsCommand(ctx: StatsCommandContext): Promise<void> {
-    const { client, state, logger, sessionId, messages } = ctx
-
-    // Session stats from in-memory state
+/**
+ * Pure data layer: computes the structured report without formatting or sending.
+ * Both the V1 chat formatter and the V2 RPC endpoint consume this.
+ */
+export async function buildStatsReport(
+    state: SessionState,
+    logger: Logger,
+): Promise<StatsReport> {
     const sessionTokens = state.stats.totalPruneTokens
     const sessionSummaryTokens = Array.from(state.prune.messages.blocksById.values()).reduce(
         (total, block) => (block.active ? total + block.summaryTokens : total),
@@ -120,8 +134,30 @@ export async function handleStatsCommand(ctx: StatsCommandContext): Promise<void
         }
     }
 
-    // All-time stats from storage files
     const allTime = await loadAllSessionStats(logger)
+
+    return {
+        sessionTokens,
+        sessionSummaryTokens,
+        sessionTools,
+        sessionMessages,
+        sessionDurationMs,
+        allTime,
+    }
+}
+
+export async function handleStatsCommand(ctx: StatsCommandContext): Promise<void> {
+    const { client, state, logger, sessionId, messages } = ctx
+
+    const report = await buildStatsReport(state, logger)
+    const {
+        sessionTokens,
+        sessionSummaryTokens,
+        sessionTools,
+        sessionMessages,
+        sessionDurationMs,
+        allTime,
+    } = report
 
     const message = formatStatsMessage(
         sessionTokens,
