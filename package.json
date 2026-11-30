@@ -14,7 +14,8 @@
         "./server": {
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js"
-        }
+        },
+        "./server.js": "./server.js"
     },
     "scripts": {
         "clean": "rm -rf dist",
@@ -68,6 +69,8 @@
     },
     "files": [
         "dist/",
+        "lib/",
+        "server.js",
         "README.md",
         "LICENSE"
     ]

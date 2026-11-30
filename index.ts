@@ -148,4 +148,12 @@ const definition = {
     server,
 }
 
-export default definition
+// The definition is callable so V2's plugin loader (and any V1-style
+// `typeof === "function"` check) still sees a function, while `.id`/`.setup`
+// serve V2 hosts. A plain object would be rejected by such loaders.
+const plugin = Object.assign(
+    (...args: Parameters<typeof server>) => server(...args),
+    definition,
+)
+
+export default plugin
