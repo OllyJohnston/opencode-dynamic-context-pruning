@@ -122,9 +122,6 @@ function createClient(
                         text,
                         description: "DCP notification",
                         metadata: { dcp: true, ignored: true },
-                        // Display-only: injecting must not start a model turn,
-                        // otherwise the agent answers DCP's own output.
-                        resume: false,
                     })
                 } catch (error) {
                     log()?.warn("synthetic message injection unavailable", {

@@ -195,3 +195,36 @@ test("DCP notifications are display-only and never enter model context", () => {
         ["msg_u", "msg_synth"],
     )
 })
+
+test("restore() drops DCP notices from the outgoing model request", () => {
+    const entries = [
+        entry("msg_u", "question"),
+        {
+            id: "msg_notice",
+            type: "synthetic",
+            text: "DCP Commands\n  /dcp stats",
+            metadata: { dcp: true, ignored: true },
+            time: { created: new Date(3000) },
+        } as unknown as SessionMessage.Info,
+    ] as SessionMessage.Info[]
+
+    const native = [
+        nativeUser("msg_u", "question"),
+        nativeUser("msg_notice", "DCP Commands\n  /dcp stats"),
+    ]
+    const view = project(native, entries, SESSION)
+
+    // Not projected into DCP's view...
+    assert.deepEqual(
+        view.messages.map((message) => message.info.id),
+        ["msg_u"],
+    )
+    // ...and dropped from the request the model actually receives, so the agent
+    // cannot answer DCP's own output.
+    const restored = view.restore()
+    assert.deepEqual(
+        restored.map((message) => message.id),
+        ["msg_u"],
+    )
+    assert.ok(!JSON.stringify(restored).includes("DCP Commands"))
+})
