@@ -194,7 +194,10 @@ export function history(entries: History, session: SessionView): WithParts[] {
             ]
         }
         if (entry.type === "compaction" && entry.status === "completed") {
-            return [{ info: info(entry.id, "assistant", session, entry), parts: [] } as unknown as WithParts]
+            // Mark the summary as a completed assistant turn so downstream
+            // summarisation does not treat it as in-flight.
+            const summary = { ...info(entry.id, "assistant", session, entry), finish: "stop" }
+            return [{ info: summary, parts: [] } as unknown as WithParts]
         }
         return []
     })
@@ -202,16 +205,24 @@ export function history(entries: History, session: SessionView): WithParts[] {
 
 export function project(native: Message[], entries: History, session: SessionView) {
     const byID = new Map(entries.map((entry) => [entry.id, entry] as const))
-    const results = new Map<string, ContentPart>()
-    const owners = new Map<string, string>()
+    // Providers can reuse tool call IDs across turns, so pair each result with
+    // the closest preceding call that has the same ID rather than keying by ID.
+    const calls = new Map<string, { part: ContentPart; messageId?: string }>()
+    const results = new Map<ContentPart, ContentPart>()
+    const owners = new Map<ContentPart, string>()
     const links = new Map<ContentPart, Part>()
     const originals = new Map<string, WithParts>()
     const messages: WithParts[] = []
 
     for (const message of native) {
         for (const part of message.content) {
-            if (part.type === "tool-result") results.set(part.id, part)
-            if (part.type === "tool-call" && message.id) owners.set(part.id, message.id)
+            if (part.type === "tool-call") calls.set(part.id, { part, messageId: message.id })
+            if (part.type === "tool-result") {
+                const call = calls.get(part.id)
+                if (!call) continue
+                results.set(call.part, part)
+                if (call.messageId) owners.set(part, call.messageId)
+            }
         }
     }
 
@@ -253,7 +264,7 @@ export function project(native: Message[], entries: History, session: SessionVie
             }
 
             if (part.type === "tool-call") {
-                const found = results.get(part.id)
+                const found = results.get(part)
                 // `tool-result` is a ToolMessage part; narrow explicitly so the
                 // result payload is only read when it really is a tool result.
                 const result = found && found.type === "tool-result" ? found : undefined
@@ -338,8 +349,8 @@ export function project(native: Message[], entries: History, session: SessionVie
 
                 if (
                     part.type === "tool-result" &&
-                    originals.has(owners.get(part.id)!) &&
-                    !retained.has(owners.get(part.id)!)
+                    originals.has(owners.get(part)!) &&
+                    !retained.has(owners.get(part)!)
                 ) {
                     continue
                 }

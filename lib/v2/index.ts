@@ -328,7 +328,7 @@ export async function setup(ctx: Plugin.Context) {
                 const subAgent = isSubAgentSession(session)
                 if (!config.experimental.allowSubAgents && subAgent) {
                     // Remove the tool for this request only; DCP must not run in children.
-                    delete hookEvent.tools.compress
+                    delete hookEvent.tools?.compress
                     return
                 }
                 insideHook = true
