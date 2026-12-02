@@ -35,6 +35,8 @@ export interface PersistedNudges {
 
 export interface PersistedSessionState {
     sessionName?: string
+    /** Manual mode survives restarts so /dcp manual and the TUI toggle stick. */
+    manualMode?: boolean
     prune: PersistedPrune
     nudges: PersistedNudges
     stats: SessionStats
@@ -98,6 +100,7 @@ export async function saveSessionState(
 
         const state: PersistedSessionState = {
             sessionName: sessionName,
+            manualMode: sessionState.manualMode === "active",
             prune: {
                 tools: Object.fromEntries(sessionState.prune.tools),
                 messages: serializePruneMessagesState(sessionState.prune.messages),
@@ -115,6 +118,34 @@ export async function saveSessionState(
     } catch (error: any) {
         logger.error("Failed to save session state", {
             sessionId: sessionState.sessionId,
+            error: error?.message,
+        })
+    }
+}
+
+/**
+ * Persist just the manual-mode flag. Creates a minimal state file when none
+ * exists yet so /dcp manual and the TUI toggle survive a restart.
+ */
+export async function saveManualModeSetting(
+    sessionId: string,
+    enabled: boolean,
+    logger: Logger,
+): Promise<void> {
+    try {
+        const existing = await loadSessionState(sessionId, logger)
+        const state: PersistedSessionState = existing ?? {
+            prune: {},
+            nudges: { contextLimitAnchors: [] },
+            stats: { pruneTokenCounter: 0, totalPruneTokens: 0 },
+            lastUpdated: new Date().toISOString(),
+        }
+        state.manualMode = enabled
+        state.lastUpdated = new Date().toISOString()
+        await writePersistedSessionState(sessionId, state, logger)
+    } catch (error: any) {
+        logger.error("Failed to save manual mode", {
+            sessionId,
             error: error?.message,
         })
     }
