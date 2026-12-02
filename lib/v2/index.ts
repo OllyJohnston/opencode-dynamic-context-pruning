@@ -419,21 +419,32 @@ export async function setup(ctx: Plugin.Context) {
                         const prompt = await serial(invocation.sessionID, async () => {
                             const { state, selected } = await load(invocation.sessionID)
                             const output: { parts: any[] } = { parts: [] }
-                            await createCommandExecuteHandler(
-                                client as never,
-                                state,
-                                logger,
-                                config,
-                                ctx.location.directory,
-                                { global: undefined, agents: {} },
-                            )(
-                                {
-                                    command: name,
-                                    sessionID: invocation.sessionID,
-                                    arguments: invocation.prompt.text,
-                                },
-                                output,
-                            )
+                            try {
+                                await createCommandExecuteHandler(
+                                    client as never,
+                                    state,
+                                    logger,
+                                    config,
+                                    ctx.location.directory,
+                                    { global: undefined, agents: {} },
+                                )(
+                                    {
+                                        command: name,
+                                        sessionID: invocation.sessionID,
+                                        arguments: invocation.prompt.text,
+                                    },
+                                    output,
+                                )
+                            } catch (error) {
+                                const reason = error instanceof Error ? error.message : String(error)
+                                // V1 signals "this command produced its own output, do not
+                                // run the agent" by throwing a sentinel. V2 treats a throw as
+                                // a command failure, so swallow the sentinel here and let the
+                                // already-injected notification stand.
+                                if (!/^__DCP_[A-Z_]+__$/.test(reason)) {
+                                    throw error
+                                }
+                            }
                             if (selected === undefined && state.pendingManualTrigger) {
                                 logger.warn("DCP command has no selected agent")
                             }

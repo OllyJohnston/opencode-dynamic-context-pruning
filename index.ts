@@ -136,13 +136,6 @@ const server: Plugin = (async (ctx) => {
 import { setup as setupV2 } from "./lib/v2"
 
 /**
- * Dual entrypoint.
- *
- * V1 hosts call the default export as a function and use the returned hook
- * object, exactly as before. V2 hosts call `setup()` on a definition carrying a
- * stable `id`. Both share the same pipeline implementation.
- */
-/**
  * Dual-host entrypoint.
  *
  * V2 requires a plain object default export `{ id, setup }`. V1 hosts read the
