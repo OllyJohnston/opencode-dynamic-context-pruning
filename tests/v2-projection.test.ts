@@ -195,3 +195,21 @@ test("DCP notifications are display-only and never enter model context", () => {
         ["msg_u", "msg_synth"],
     )
 })
+
+test("restore() drops messages the pipeline pruned", () => {
+    const entries = [entry("msg_a", "first"), entry("msg_b", "second", 2000)]
+    const native = [nativeUser("msg_a", "first"), nativeUser("msg_b", "second")]
+
+    const view = project(native, entries, SESSION)
+    assert.equal(view.messages.length, 2)
+
+    // Simulate what prune()/filterCompressedRanges does: remove a whole message.
+    view.messages.splice(0, 1)
+    const restored = view.restore()
+
+    assert.deepEqual(
+        restored.map((message) => message.id),
+        ["msg_b"],
+    )
+    assert.ok(!JSON.stringify(restored).includes("first"))
+})

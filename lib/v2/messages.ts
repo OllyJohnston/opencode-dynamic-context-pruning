@@ -311,6 +311,9 @@ export function project(native: Message[], entries: History, session: SessionVie
     function restore(): Message[] {
         const retained = new Set(messages.map((message) => message.info.id))
         const linked = new Set(links.values())
+        // Messages the pipeline removed (pruning/compression) must not be
+        // re-emitted from the native list, or the context never shrinks.
+        const removed = new Set([...originals.keys()].filter((id) => !retained.has(id)))
         const result: Message[] = []
         let next = 0
 
@@ -330,6 +333,7 @@ export function project(native: Message[], entries: History, session: SessionVie
         }
 
         for (const message of native) {
+            if (message.id && removed.has(message.id)) continue
             const projected = message.id ? originals.get(message.id) : undefined
             if (projected) {
                 synthetic()
