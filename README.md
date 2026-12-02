@@ -71,12 +71,12 @@ The injection engine and prompts were substantially reworked:
 
 ## Installation
 
-The fork's active branch is [`message-anchoring-clean`](https://github.com/OllyJohnston/opencode-dynamic-context-pruning/tree/message-anchoring-clean). The repository's `master` is the upstream merge base, so install the branch explicitly.
+The fork's default branch is [`message-anchoring-clean`](https://github.com/OllyJohnston/opencode-dynamic-context-pruning/tree/message-anchoring-clean). The `master` branch still holds the old upstream merge base and is not used.
 
 With the OpenCode V2 CLI:
 
 ```bash
-opencode plugin add github:OllyJohnston/opencode-dynamic-context-pruning#message-anchoring-clean
+opencode plugin add github:OllyJohnston/opencode-dynamic-context-pruning
 ```
 
 `plugin add` installs the package and writes it into the global configuration. Older CLIs used `opencode plugin <spec> --global` instead.
