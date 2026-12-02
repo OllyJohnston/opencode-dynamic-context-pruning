@@ -122,6 +122,9 @@ function createClient(
                         text,
                         description: "DCP notification",
                         metadata: { dcp: true, ignored: true },
+                        // Display-only: injecting must not start a model turn,
+                        // otherwise the agent answers DCP's own output.
+                        resume: false,
                     })
                 } catch (error) {
                     log()?.warn("synthetic message injection unavailable", {
@@ -419,6 +422,16 @@ export async function setup(ctx: Plugin.Context) {
                         const prompt = await serial(invocation.sessionID, async () => {
                             const { state, selected } = await load(invocation.sessionID)
                             const output: { parts: any[] } = { parts: [] }
+                            // V2 hands us the full prompt text ("/dcp context"), whereas V1
+                            // passed only the trailing arguments. Strip a leading command
+                            // token when present so both shapes work; if the host already
+                            // stripped it, the regex simply does not match.
+                            const rawText = (invocation.prompt as { text?: string }).text ?? ""
+                            const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                            const commandArguments = rawText
+                                .trim()
+                                .replace(new RegExp(`^\\/?${escaped}(?=\\s|$)\\s*`, "i"), "")
+                                .trim()
                             try {
                                 await createCommandExecuteHandler(
                                     client as never,
@@ -431,7 +444,7 @@ export async function setup(ctx: Plugin.Context) {
                                     {
                                         command: name,
                                         sessionID: invocation.sessionID,
-                                        arguments: invocation.prompt.text,
+                                        arguments: commandArguments,
                                     },
                                     output,
                                 )

@@ -170,7 +170,15 @@ export function history(entries: History, session: SessionView): WithParts[] {
                 entry.text ?? "",
             ].join("\n\n")
         }
-        if (entry.type === "synthetic" || entry.type === "skill") text = entry.text
+        if (entry.type === "synthetic") {
+            // DCP's own notifications are display-only; never feed them back to
+            // the model as user turns.
+            if ((entry.metadata as { dcp?: unknown } | undefined)?.dcp === true) {
+                return []
+            }
+            text = entry.text
+        }
+        if (entry.type === "skill") text = entry.text
         if (entry.type === "location-switched") {
             text = `The working directory has been changed to ${entry.location?.directory ?? ""}.`
         }

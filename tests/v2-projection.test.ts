@@ -13,7 +13,7 @@ import test from "node:test"
 import type { Message } from "@opencode/ai/effect"
 import type { SessionMessage } from "@opencode/schema/session-message"
 
-import { project } from "../lib/v2/messages"
+import { history, project } from "../lib/v2/messages"
 import { stripHallucinationsFromString } from "../lib/messages/utils"
 
 const SESSION = { id: "ses_test", agent: "build", model: { providerID: "p", id: "m" } }
@@ -158,4 +158,40 @@ test("assistant text parts are stripped during projection", () => {
     const restored = view.restore()
     assert.ok(!textOf(restored[1]!).includes("m0009"))
     assert.equal(textOf(restored[1]!), "response\n")
+})
+
+test("DCP notifications are display-only and never enter model context", () => {
+    const entries = [
+        entry("msg_u", "question"),
+        {
+            id: "msg_notice",
+            type: "synthetic",
+            text: "DCP Commands\n  /dcp stats",
+            metadata: { dcp: true, ignored: true },
+            time: { created: new Date(3000) },
+        } as unknown as SessionMessage.Info,
+    ] as SessionMessage.Info[]
+
+    const view = project([nativeUser("msg_u", "question")], entries, SESSION)
+
+    // history() is what commands/RPC use; the DCP notice must be absent.
+    const projected = history(entries, SESSION)
+    const ids = projected.map((message) => message.info.id)
+    assert.ok(!ids.includes("msg_notice"), "DCP notice leaked into model context")
+    assert.deepEqual(ids, ["msg_u"])
+
+    // A non-DCP synthetic message still projects normally.
+    const other = [
+        entry("msg_u", "question"),
+        {
+            id: "msg_synth",
+            type: "synthetic",
+            text: "host synthetic note",
+            time: { created: new Date(3000) },
+        } as unknown as SessionMessage.Info,
+    ] as SessionMessage.Info[]
+    assert.deepEqual(
+        history(other, SESSION).map((message) => message.info.id),
+        ["msg_u", "msg_synth"],
+    )
 })
