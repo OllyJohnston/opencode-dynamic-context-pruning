@@ -1,4 +1,4 @@
-# Dynamic Context Pruning Plugin Extended (OpenCode V1 Only)
+# Dynamic Context Pruning Plugin Extended (OpenCode V1 + V2)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/dansmolsky)
 [![npm version](https://img.shields.io/npm/v/@tarquinen/opencode-dcp.svg)](https://www.npmjs.com/package/@tarquinen/opencode-dcp)
@@ -6,6 +6,15 @@
 Automatically reduces token usage in OpenCode by managing conversation context.
 
 ![DCP in action](assets/images/dcp-hero.png)
+
+## Compatibility
+
+Supports both OpenCode **V1** (hook API) and **V2** (plugin parts). One package ships both:
+
+- **Server part** (`.`) — tools, commands, context/compaction hooks, RPC.
+- **TUI part** (`./tui`) — the `/dcp` panel, rendered in the terminal UI.
+
+On V2, user-facing output is rendered **in the TUI panel**, not as chat text. V2 has no model-invisible chat channel (`synthetic()` text enters the model's context), so DCP deliberately keeps chat output clean and surfaces status, context and stats through the panel instead.
 
 ## How This Fork Differs
 
@@ -36,7 +45,7 @@ The injection engine and prompts were substantially reworked:
   | `compress.nudgeForce` | `"strong"` | `"soft"` |
 
 - **Automatic updates removed.** The auto-update subsystem is omitted, so a forked checkout is never replaced by an npm release.
-- **Leaner scope.** Upstream's V2 adapter (`lib/v2`), TUI panel (`lib/tui`), and sandbox/lab/logger test harness (`scripts/sandbox`, `tests/lab`, `tests/logger`) are not included.
+- **V2 adapter and TUI panel included.** Upstream's V2 server adapter (`lib/v2`) and TUI panel (`lib/tui`) are ported, so DCP works under V2 as well as V1. The sandbox/lab/logger test harness (`scripts/sandbox`, `tests/lab`, `tests/logger`) is still not included.
 
 > [!NOTE]
 > These defaults are deliberate for small (~100k) context windows. On a large-context model, raise `compress.maxContextLimit` and `compress.minContextLimit` (or set absolute token counts) to match upstream.
@@ -50,6 +59,17 @@ opencode plugin github:OllyJohnston/opencode-dynamic-context-pruning --global
 ```
 
 This installs the fork directly from GitHub and adds it to your global OpenCode config.
+
+For a local checkout, load the directory instead. Note the config key differs by version: V2 uses **`plugins`**, V1 used `plugin`.
+
+```jsonc
+{
+  "plugins": ["/absolute/path/to/opencode-dynamic-context-pruning"]
+}
+```
+
+> [!IMPORTANT]
+> OpenCode V2 keeps a long-lived background server. After changing plugin code, a new terminal alone is not enough — run `opencode service restart` (or use `opencode --standalone`), otherwise the old plugin stays loaded and your changes appear to have no effect.
 
 ## How It Works
 
