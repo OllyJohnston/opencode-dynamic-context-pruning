@@ -130,7 +130,7 @@ export async function setup(ctx: Plugin.Context) {
                     {
                         id: "dcp.panel",
                         title: "DCP",
-                        description: "Open DCP panel",
+                        description: "Panel",
                         group: "DCP",
                         palette: true,
                         slash: { name: "dcp", arguments: true },

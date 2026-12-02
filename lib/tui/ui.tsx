@@ -91,6 +91,7 @@ function FooterButton(props: {
         <box
             paddingLeft={2}
             paddingRight={2}
+            flexShrink={0}
             backgroundColor={primary ? props.theme.primary : props.theme.backgroundElement}
             onMouseUp={props.onClick}
         >
