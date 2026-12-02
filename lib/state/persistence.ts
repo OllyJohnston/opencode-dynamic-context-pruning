@@ -6,7 +6,7 @@
 
 import * as fs from "fs/promises"
 import { existsSync } from "fs"
-import { homedir } from "os"
+import { homedir, tmpdir } from "os"
 import { join } from "path"
 import type { CompressionBlock, PrunedMessageEntry, SessionState, SessionStats } from "./types"
 import type { Logger } from "../logger"
@@ -50,6 +50,11 @@ export interface PersistedSessionState {
 function getStorageDir(): string {
     if (process.env.DCP_STORAGE_DIR) {
         return process.env.DCP_STORAGE_DIR
+    }
+    // Safety net: an automated test run must never write into real plugin
+    // storage. node:test sets NODE_TEST_CONTEXT in its child processes.
+    if (process.env.NODE_TEST_CONTEXT) {
+        return join(tmpdir(), "opencode-dcp-test-storage")
     }
     return join(
         process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
