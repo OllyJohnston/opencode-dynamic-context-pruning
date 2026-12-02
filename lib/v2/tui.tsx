@@ -25,6 +25,10 @@ type DcpRpcClient = {
         stats: StatsReport
     }>
     manual(body: { sessionID: string; enabled: boolean }, options?: unknown): Promise<unknown>
+    compress(
+        body: { sessionID: string; focus?: string },
+        options?: unknown,
+    ): Promise<{ started: boolean; reason?: string }>
 }
 
 export async function setup(ctx: Plugin.Context) {
@@ -84,6 +88,22 @@ export async function setup(ctx: Plugin.Context) {
                             void client
                                 .manual({ sessionID, enabled }, options())
                                 .then(back)
+                                .catch(error)
+                        }}
+                        onCompress={() => {
+                            void client
+                                .compress({ sessionID }, options())
+                                .then((result) => {
+                                    if (!result.started) {
+                                        error(
+                                            new Error(
+                                                result.reason ?? "Compression did not start",
+                                            ),
+                                        )
+                                        return
+                                    }
+                                    ctx.ui.dialog.clear()
+                                })
                                 .catch(error)
                         }}
                     />

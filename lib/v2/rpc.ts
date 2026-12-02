@@ -122,6 +122,26 @@ export const rpc = {
             },
             output: emptyObject,
         },
+        compress: {
+            input: {
+                type: "object",
+                properties: {
+                    sessionID: { type: "string" },
+                    focus: { type: "string" },
+                },
+                required: ["sessionID"],
+                additionalProperties: false,
+            },
+            output: {
+                type: "object",
+                properties: {
+                    started: { type: "boolean" },
+                    reason: { type: "string" },
+                },
+                required: ["started"],
+                additionalProperties: false,
+            },
+        },
     },
     events: {},
 } as const

@@ -3,7 +3,7 @@
 import type { analyzeContextTokens } from "../commands/context"
 import { formatTokenCount } from "../ui/utils"
 import { formatDuration, formatRatio } from "./format"
-import { ActionRow, Card, DcpFrame, Metric, Progress, PromptRow, StatusPill } from "./ui"
+import { ActionRow, Card, DcpFrame, Metric, Progress, StatusPill } from "./ui"
 import type { StatsReport, ViewApi } from "./types"
 
 export function StatusDialog(props: {
@@ -157,6 +157,7 @@ export function PanelDialog(props: {
     onContext: () => void
     onStats: () => void
     onManual: (enabled: boolean) => void
+    onCompress: () => void
 }) {
     const theme = props.api.theme.current
     const canCompress = props.canCompress
@@ -178,19 +179,17 @@ export function PanelDialog(props: {
                     />
                 </box>
             </Card>
-            <Card theme={theme} title="Prompt">
-                {canCompress ? (
-                    <PromptRow
-                        theme={theme}
-                        command="/dcp-compress [focus]"
-                        description="Ask the model to compress"
-                        accent="primary"
-                    />
-                ) : (
-                    <text fg={theme.textMuted}>
-                        {props.blockedReason ?? "Compression is denied by permissions."}
-                    </text>
-                )}
+            <Card theme={theme} title="Compress">
+                <ActionRow
+                    theme={theme}
+                    title="Compress"
+                    detail={
+                        canCompress
+                            ? "Ask the model to compress now"
+                            : "Compression is disabled by config"
+                    }
+                    onClick={props.onCompress}
+                />
             </Card>
             <Card theme={theme} title="Session State">
                 <ManualModeToggle

@@ -14,7 +14,7 @@ import { Logger } from "../logger"
 import { PromptStore } from "../prompts/store"
 import { createCompressMessageTool, createCompressRangeTool } from "../compress"
 import { attachCompressionDuration } from "../compress/state"
-import { createSystemPromptHandler } from "../hooks"
+import { createCommandExecuteHandler, createSystemPromptHandler } from "../hooks"
 import {
     checkSession,
     createSessionState,
@@ -425,6 +425,39 @@ export async function setup(ctx: Plugin.Context) {
                 state.manualMode = (input as { enabled: boolean }).enabled ? "active" : false
                 await saveSessionState(state, logger)
                 return {}
+            }),
+        compress: (input) =>
+            serial((input as { sessionID: string }).sessionID, async () => {
+                const sessionID = (input as { sessionID: string }).sessionID
+                const focus = (input as { focus?: string }).focus ?? ""
+                const { state } = await load(sessionID)
+
+                // Reuse the V1 manual-trigger path so the prompt text and pending-state
+                // bookkeeping stay identical to the chat command it replaces.
+                try {
+                    await createCommandExecuteHandler(
+                        client as never,
+                        state,
+                        logger,
+                        config,
+                        ctx.location.directory,
+                        { global: undefined, agents: {} },
+                    )(
+                        { command: "dcp", sessionID, arguments: `compress ${focus}`.trim() },
+                        { parts: [] },
+                    )
+                } catch (error) {
+                    const reason = error instanceof Error ? error.message : String(error)
+                    if (!/^__DCP_[A-Z_]+__$/.test(reason)) throw error
+                }
+
+                const pending = state.pendingManualTrigger
+                if (!pending) {
+                    return { started: false, reason: "Compression is not available for this session" }
+                }
+                state.pendingManualTrigger = null
+                await ctx.session.prompt({ sessionID, text: pending.prompt, delivery: "queue" })
+                return { started: true }
             }),
     })
 
