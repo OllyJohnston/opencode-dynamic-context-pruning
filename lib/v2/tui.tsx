@@ -114,19 +114,10 @@ export async function setup(ctx: Plugin.Context) {
                         group: "DCP",
                         palette: true,
                         slash: { name: "dcp", arguments: true },
-                        run: async (input) => {
-                            if (!input?.trim()) return open()
-                            const route = ctx.ui.router.current()
-                            if (route.type !== "session") return open()
-                            try {
-                                await ctx.client.session.command({
-                                    sessionID: route.sessionID,
-                                    name: "dcp",
-                                    text: input,
-                                })
-                            } catch (cause) {
-                                error(cause)
-                            }
+                        run: async () => {
+                            // The panel is the whole surface: context, stats and manual
+                            // mode are all reachable inside it, so arguments are unused.
+                            await open()
                         },
                     },
                 ],

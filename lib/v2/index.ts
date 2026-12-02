@@ -14,7 +14,7 @@ import { Logger } from "../logger"
 import { PromptStore } from "../prompts/store"
 import { createCompressMessageTool, createCompressRangeTool } from "../compress"
 import { attachCompressionDuration } from "../compress/state"
-import { createCommandExecuteHandler, createSystemPromptHandler } from "../hooks"
+import { createSystemPromptHandler } from "../hooks"
 import {
     checkSession,
     createSessionState,
@@ -384,78 +384,6 @@ export async function setup(ctx: Plugin.Context) {
         })
     }
 
-    if (config.commands.enabled) {
-        await ctx.command.transform((editor) => {
-            for (const name of ["dcp", "dcp-compress"]) {
-                editor.add({
-                    name,
-                    description: name === "dcp" ? "DCP commands" : "Trigger DCP manual compression",
-                    execute: async (invocation) => {
-                        const prompt = await serial(invocation.sessionID, async () => {
-                            const { state, selected } = await load(invocation.sessionID)
-                            const output: { parts: any[] } = { parts: [] }
-                            // V2 hands us the full prompt text ("/dcp context"), whereas V1
-                            // passed only the trailing arguments. Strip a leading command
-                            // token when present so both shapes work; if the host already
-                            // stripped it, the regex simply does not match.
-                            const rawText = (invocation.prompt as { text?: string }).text ?? ""
-                            const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-                            const commandArguments = rawText
-                                .trim()
-                                .replace(new RegExp(`^\\/?${escaped}(?=\\s|$)\\s*`, "i"), "")
-                                .trim()
-                            logger.info("dcp-command: invoked", {
-                                name,
-                                rawText,
-                                commandArguments,
-                                subcommand: commandArguments.split(/\s+/)[0] || "(none)",
-                            })
-                            try {
-                                await createCommandExecuteHandler(
-                                    client as never,
-                                    state,
-                                    logger,
-                                    config,
-                                    ctx.location.directory,
-                                    { global: undefined, agents: {} },
-                                )(
-                                    {
-                                        command: name,
-                                        sessionID: invocation.sessionID,
-                                        arguments: commandArguments,
-                                    },
-                                    output,
-                                )
-                            } catch (error) {
-                                const reason = error instanceof Error ? error.message : String(error)
-                                // V1 signals "this command produced its own output, do not
-                                // run the agent" by throwing a sentinel. V2 treats a throw as
-                                // a command failure, so swallow the sentinel here and let the
-                                // already-injected notification stand.
-                                if (!/^__DCP_[A-Z_]+__$/.test(reason)) {
-                                    throw error
-                                }
-                            }
-                            if (selected === undefined && state.pendingManualTrigger) {
-                                logger.warn("DCP command has no selected agent")
-                            }
-                            const pending = state.pendingManualTrigger
-                            if (!pending) return undefined
-                            state.pendingManualTrigger = null
-                            return pending.prompt
-                        })
-                        if (prompt) {
-                            await ctx.session.prompt({
-                                sessionID: invocation.sessionID,
-                                text: prompt,
-                                delivery: invocation.delivery,
-                            })
-                        }
-                    },
-                })
-            }
-        })
-    }
 
     await ctx.rpc.register(rpc, {
         status: async () => ({ enabled: config.commands.enabled }),

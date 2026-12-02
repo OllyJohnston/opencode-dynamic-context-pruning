@@ -1,29 +1,17 @@
 /** @jsxImportSource @opentui/solid */
 
-import type { TuiPluginModule } from "@opencode-ai/plugin/tui"
-import { registerCommands } from "./lib/tui/commands"
-import { loadConfig } from "./lib/tui/data"
-import { openPanelModal } from "./lib/tui/modals"
 import type { Plugin } from "@opencode/plugin/tui"
 import { setup } from "./lib/v2/tui"
 
-const tui: TuiPluginModule["tui"] = async (api) => {
-    const config = loadConfig(api)
-    if (!config.enabled || !config.commands.enabled) return
-
-    registerCommands(api, [
-        {
-            title: "DCP",
-            name: "dcp.panel",
-            description: "Open DCP panel",
-            slashName: "dcp",
-            run: () => openPanelModal(api, config),
-        },
-    ])
-}
-
+/**
+ * TUI part for OpenCode V2.
+ *
+ * Only the V2 `setup` entry is exported. The inherited V1 `tui(api)` function
+ * registered the same `dcp.panel` command with `slashName: "dcp"`, so when a
+ * host invoked both, `/dcp` appeared twice in the palette. V2 hosts use
+ * `setup`; V1 continues to use its own command handling.
+ */
 export default {
     id: "opencode-dcp",
     setup,
-    tui,
-} satisfies TuiPluginModule & Plugin.Definition
+} satisfies Plugin.Definition
