@@ -66,15 +66,11 @@ type HookEvent = {
 /**
  * V1-shaped client facade so existing helpers keep working unmodified.
  *
- * `isInsideHook` guards against re-entrancy: DCP's notification helpers run
- * from inside the `context` hook, and injecting a synthetic message there would
- * start a new turn while the current one is still being assembled.
+ * V1 sent display-only messages with `noReply: true` + `ignored: true`. V2 has no
+ * equivalent: `session.synthetic` enters model context, so it is not used. Output
+ * is surfaced by the TUI panel through RPC; the facade only logs.
  */
-function createClient(
-    ctx: Plugin.Context,
-    logger: () => Logger,
-    isInsideHook: () => boolean,
-) {
+function createClient(ctx: Plugin.Context, logger: () => Logger) {
     const log = () => {
         try {
             return logger()
@@ -111,33 +107,16 @@ function createClient(
                     .map((part) => part.text ?? "")
                     .join("\n")
 
-                if (isInsideHook()) {
-                    log()?.info("dcp-notify: suppressed inside hook", { length: text.length })
-                    return {}
-                }
-                log()?.info("dcp-notify: injecting synthetic message", {
+                // V2 has no model-invisible chat channel. session.synthetic enters the
+                // model's context (so the agent answers DCP's own output), and removing
+                // it from event.messages also removes it from the UI. User-facing output
+                // is therefore rendered by the TUI panel via RPC; here we only log, which
+                // is also what upstream's report() does.
+                log()?.debug("dcp-notify: logged only (no chat channel in V2)", {
                     sessionID: input.path.id,
                     length: text.length,
                 })
-
-                try {
-                    const result = await ctx.session.synthetic({
-                        sessionID: input.path.id,
-                        text,
-                        description: "DCP notification",
-                        metadata: { dcp: true, ignored: true },
-                    })
-                    log()?.info("dcp-notify: synthetic injection ok", {
-                        id: (result as { id?: string })?.id,
-                    })
-                    return result
-                } catch (error) {
-                    log()?.error("dcp-notify: synthetic injection failed", {
-                        error: error instanceof Error ? error.message : String(error),
-                        length: text.length,
-                    })
-                    return {}
-                }
+                return {}
             },
         },
         // Toasts stay latency-sensitive; log them rather than blocking a turn.
@@ -169,14 +148,7 @@ export async function setup(ctx: Plugin.Context) {
 
     const logger = new Logger(config.debug)
     const prompts = new PromptStore(logger, ctx.location.directory, config.experimental.customPrompts)
-    // Set while a context/compaction hook is assembling a request so
-    // notification injection cannot start a nested turn.
-    let insideHook = false
-    const client = createClient(
-        ctx,
-        () => logger,
-        () => insideHook,
-    )
+    const client = createClient(ctx, () => logger)
 
     const sessions = new Map<string, SessionState>()
     const queues = new Map<string, Promise<unknown>>()
@@ -331,12 +303,7 @@ export async function setup(ctx: Plugin.Context) {
                     delete hookEvent.tools?.compress
                     return
                 }
-                insideHook = true
-                try {
-                    await transform(hookEvent, kind)
-                } finally {
-                    insideHook = false
-                }
+                await transform(hookEvent, kind)
             }),
         )
     }
