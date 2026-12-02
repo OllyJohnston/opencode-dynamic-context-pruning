@@ -207,11 +207,6 @@ export function project(native: Message[], entries: History, session: SessionVie
     const links = new Map<ContentPart, Part>()
     const originals = new Map<string, WithParts>()
     const messages: WithParts[] = []
-    /**
-     * DCP's own notifications are shown to the user but must never be part of the
-     * model request, otherwise the agent answers the plugin's own output.
-     */
-    const hidden = new Set<string>()
 
     for (const message of native) {
         for (const part of message.content) {
@@ -224,11 +219,6 @@ export function project(native: Message[], entries: History, session: SessionVie
         if (!message.id || !["user", "assistant"].includes(message.role)) continue
         const entry = byID.get(message.id)
         if (!entry || entry.type === "compaction") continue
-        // Skip DCP notifications: visible in the transcript, invisible to the model.
-        if (entry.type === "synthetic" && (entry.metadata as { dcp?: unknown } | undefined)?.dcp === true) {
-            hidden.add(message.id)
-            continue
-        }
 
         const base = { sessionID: session.id, messageID: message.id }
         const parts: Part[] = []
@@ -329,8 +319,6 @@ export function project(native: Message[], entries: History, session: SessionVie
         }
 
         for (const message of native) {
-            // Drop DCP notifications from the outgoing request entirely.
-            if (message.id && hidden.has(message.id)) continue
             const projected = message.id ? originals.get(message.id) : undefined
             if (projected) {
                 synthetic()

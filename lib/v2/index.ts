@@ -112,19 +112,28 @@ function createClient(
                     .join("\n")
 
                 if (isInsideHook()) {
-                    log()?.debug("notification suppressed inside hook", { length: text.length })
+                    log()?.info("dcp-notify: suppressed inside hook", { length: text.length })
                     return {}
                 }
 
+                log()?.info("dcp-notify: injecting synthetic message", {
+                    sessionID: input.path.id,
+                    length: text.length,
+                })
+
                 try {
-                    return await ctx.session.synthetic({
+                    const result = await ctx.session.synthetic({
                         sessionID: input.path.id,
                         text,
                         description: "DCP notification",
                         metadata: { dcp: true, ignored: true },
                     })
+                    log()?.info("dcp-notify: synthetic injection ok", {
+                        id: (result as { id?: string })?.id,
+                    })
+                    return result
                 } catch (error) {
-                    log()?.warn("synthetic message injection unavailable", {
+                    log()?.error("dcp-notify: synthetic injection failed", {
                         error: error instanceof Error ? error.message : String(error),
                         length: text.length,
                     })
@@ -429,6 +438,12 @@ export async function setup(ctx: Plugin.Context) {
                                 .trim()
                                 .replace(new RegExp(`^\\/?${escaped}(?=\\s|$)\\s*`, "i"), "")
                                 .trim()
+                            logger.info("dcp-command: invoked", {
+                                name,
+                                rawText,
+                                commandArguments,
+                                subcommand: commandArguments.split(/\s+/)[0] || "(none)",
+                            })
                             try {
                                 await createCommandExecuteHandler(
                                     client as never,
