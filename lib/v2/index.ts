@@ -112,10 +112,12 @@ function createClient(
                     .join("\n")
 
                 if (isInsideHook()) {
+                    console.error(`[DCP-TRACE] notify suppressed inside hook len=${text.length}`)
                     log()?.info("dcp-notify: suppressed inside hook", { length: text.length })
                     return {}
                 }
 
+                console.error(`[DCP-TRACE] notify injecting synthetic len=${text.length} session=${input.path.id}`)
                 log()?.info("dcp-notify: injecting synthetic message", {
                     sessionID: input.path.id,
                     length: text.length,
@@ -128,11 +130,15 @@ function createClient(
                         description: "DCP notification",
                         metadata: { dcp: true, ignored: true },
                     })
+                    console.error(`[DCP-TRACE] notify synthetic OK id=${(result as { id?: string })?.id}`)
                     log()?.info("dcp-notify: synthetic injection ok", {
                         id: (result as { id?: string })?.id,
                     })
                     return result
                 } catch (error) {
+                    console.error(
+                        `[DCP-TRACE] notify synthetic FAILED ${error instanceof Error ? error.message : String(error)}`,
+                    )
                     log()?.error("dcp-notify: synthetic injection failed", {
                         error: error instanceof Error ? error.message : String(error),
                         length: text.length,
@@ -438,6 +444,9 @@ export async function setup(ctx: Plugin.Context) {
                                 .trim()
                                 .replace(new RegExp(`^\\/?${escaped}(?=\\s|$)\\s*`, "i"), "")
                                 .trim()
+                            console.error(
+                                `[DCP-TRACE] command invoked name=${name} raw=${JSON.stringify(rawText)} args=${JSON.stringify(commandArguments)}`,
+                            )
                             logger.info("dcp-command: invoked", {
                                 name,
                                 rawText,
