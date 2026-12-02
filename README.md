@@ -1,9 +1,11 @@
 # Dynamic Context Pruning Plugin Extended (OpenCode V1 + V2)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/dansmolsky)
-[![npm version](https://img.shields.io/npm/v/@tarquinen/opencode-dcp.svg)](https://www.npmjs.com/package/@tarquinen/opencode-dcp)
+[![GitHub](https://img.shields.io/badge/github-OllyJohnston%2Fopencode--dynamic--context--pruning-181717?logo=github)](https://github.com/OllyJohnston/opencode-dynamic-context-pruning/tree/message-anchoring-clean)
 
 Automatically reduces token usage in OpenCode by managing conversation context.
+
+> This fork is not published to npm. Install it from GitHub — see [Installation](#installation).
 
 ![DCP in action](assets/images/dcp-hero.png)
 
@@ -11,10 +13,20 @@ Automatically reduces token usage in OpenCode by managing conversation context.
 
 Supports both OpenCode **V1** (hook API) and **V2** (plugin parts). One package ships both:
 
-- **Server part** (`.`) — tools, commands, context/compaction hooks, RPC.
-- **TUI part** (`./tui`) — the `/dcp` panel, rendered in the terminal UI.
+| | OpenCode V1 | OpenCode V2 |
+| --- | --- | --- |
+| Entry points | `.` | `.` (server) + `./tui` (panel) |
+| Config key | `plugin` | `plugins` |
+| Slash commands | `/dcp context`, `stats`, `sweep`, `manual`, `compress`, `decompress`, `recompress` | `/dcp` opens the panel |
+| Output | chat notifications and toasts | TUI panel, RPC snapshot |
 
-On V2, user-facing output is rendered **in the TUI panel**, not as chat text. V2 has no model-invisible chat channel (`synthetic()` text enters the model's context), so DCP deliberately keeps chat output clean and surfaces status, context and stats through the panel instead.
+Under V2:
+
+- **Output lives in the TUI panel.** V2 has no model-invisible chat channel — `synthetic()` text enters the model's context — so DCP keeps chat clean and surfaces status, context and stats in the panel instead.
+- **`/dcp` opens the panel.** The panel exposes Context, Stats, the manual-mode toggle and Compress. Slash arguments are accepted but unused.
+- **Server-side subcommand dispatch is V1-only for now.** `/dcp sweep`, `/dcp decompress` and `/dcp recompress` are not wired under V2; use the panel actions instead.
+- **RPC methods** `dcp.status`, `dcp.snapshot`, `dcp.manual` and `dcp.compress` are registered on the plugin server, for hosts and scripts.
+- **Subagents** are detected via `session.parentID` and skipped unless `experimental.allowSubAgents` is enabled.
 
 ## How This Fork Differs
 
@@ -45,26 +57,49 @@ The injection engine and prompts were substantially reworked:
   | `compress.nudgeForce` | `"strong"` | `"soft"` |
 
 - **Automatic updates removed.** The auto-update subsystem is omitted, so a forked checkout is never replaced by an npm release.
-- **V2 adapter and TUI panel included.** Upstream's V2 server adapter (`lib/v2`) and TUI panel (`lib/tui`) are ported, so DCP works under V2 as well as V1. The sandbox/lab/logger test harness (`scripts/sandbox`, `tests/lab`, `tests/logger`) is still not included.
+- **V2 adapter and TUI panel included.** Upstream's V2 server adapter (`lib/v2`) and TUI panel (`lib/tui`) are ported, so DCP works under V2 as well as V1. Beyond the port, this fork adds:
+  - **A working panel action set** — Context, Stats, manual-mode toggle and a Compress action that triggers a real compression.
+  - **Pruned messages actually leave the request.** V2 projection rebuilds messages from a restore step; without an explicit removal set, compressed messages were re-emitted and context never shrank.
+  - **A single `/dcp` entry.** Only the V2 `setup` export is registered, so the palette no longer lists `/dcp` twice.
+  - **Build and packaging fixes** — the build no longer deletes `dist/`, so a restart during a build cannot leave a plugin that silently fails to load.
+  - **Upstream fixes cherry-picked selectively** — Windows path normalisation, `compress-pending` reset, primary-prompt internal-agent detection, and trailing `mNNNN`/message-id suffix stripping.
+
+  The sandbox/lab/logger test harness (`scripts/sandbox`, `tests/lab`, `tests/logger`) is still not included.
 
 > [!NOTE]
 > These defaults are deliberate for small (~100k) context windows. On a large-context model, raise `compress.maxContextLimit` and `compress.minContextLimit` (or set absolute token counts) to match upstream.
 
 ## Installation
 
-Install this fork from the CLI:
+The fork's active branch is [`message-anchoring-clean`](https://github.com/OllyJohnston/opencode-dynamic-context-pruning/tree/message-anchoring-clean). The repository's `master` is the upstream merge base, so install the branch explicitly.
+
+With the OpenCode V2 CLI:
 
 ```bash
-opencode plugin github:OllyJohnston/opencode-dynamic-context-pruning --global
+opencode plugin add github:OllyJohnston/opencode-dynamic-context-pruning#message-anchoring-clean
 ```
 
-This installs the fork directly from GitHub and adds it to your global OpenCode config.
+`plugin add` installs the package and writes it into the global configuration. Older CLIs used `opencode plugin <spec> --global` instead.
 
-For a local checkout, load the directory instead. Note the config key differs by version: V2 uses **`plugins`**, V1 used `plugin`.
+The package builds itself on install via the `prepare` script. If your installer skips lifecycle scripts, the plugin will fail to load with `ENOENT ... dist/index.js` — build once in the checkout:
+
+```bash
+npm install && npm run build
+```
+
+For a local checkout, point the config at the directory. The config key differs by version — V2 uses **`plugins`**, V1 used `plugin`:
 
 ```jsonc
 {
+  // OpenCode V2
   "plugins": ["/absolute/path/to/opencode-dynamic-context-pruning"]
+}
+```
+
+```jsonc
+{
+  // OpenCode V1
+  "plugin": ["/absolute/path/to/opencode-dynamic-context-pruning"]
 }
 ```
 
@@ -115,7 +150,7 @@ Each level overrides the previous, so project settings take priority over global
 
 ```jsonc
 {
-    "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
+    "$schema": "https://raw.githubusercontent.com/OllyJohnston/opencode-dynamic-context-pruning/message-anchoring-clean/dcp.schema.json",
     // Enable or disable the plugin
     "enabled": true,
     // Enable debug logging to ~/.config/opencode/logs/dcp/
@@ -231,7 +266,7 @@ Each level overrides the previous, so project settings take priority over global
 
 ### Commands
 
-DCP provides a `/dcp` slash command:
+On **V1**, `/dcp` is a slash command with subcommands:
 
 - `/dcp` — Shows available DCP commands
 - `/dcp context` — Shows a breakdown of your current session's token usage by category (system, user, assistant, tools, etc.) and how much has been saved through pruning.
@@ -241,6 +276,15 @@ DCP provides a `/dcp` slash command:
 - `/dcp compress [focus]` — Trigger a single compress tool execution. Optional focus text directs what content to compress, following the active `compress.mode`.
 - `/dcp decompress <n>` — Restore a specific active compression by ID (for example `/dcp decompress 2`). Running without an argument shows available compression IDs, token sizes, and topics.
 - `/dcp recompress <n>` — Re-apply a user-decompressed compression by ID (for example `/dcp recompress 2`). Running without an argument shows recompressible IDs, token sizes, and topics.
+
+On **V2**, `/dcp` opens the panel instead of printing to chat. The panel is the whole surface:
+
+- **Context** — the same token breakdown `/dcp context` shows on V1.
+- **Stats** — session and all-time pruning statistics.
+- **Manual mode** — toggle autonomous context management on or off.
+- **Compress** — trigger a manual compression.
+
+The panel is backed by the plugin server's RPC methods (`dcp.status`, `dcp.snapshot`, `dcp.manual`, `dcp.compress`), so the same data is available to scripts.
 
 ### Prompt Overrides
 

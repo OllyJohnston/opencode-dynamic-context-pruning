@@ -24,6 +24,7 @@
     "scripts": {
         "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
         "build": "tsup && tsc --emitDeclarationOnly",
+        "prepare": "npm run build",
         "verify:package": "node scripts/verify-package.mjs",
         "check:package": "npm run build && npm run verify:package",
         "prepublishOnly": "npm run check:package",
@@ -45,12 +46,12 @@
     ],
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/Tarquinen/opencode-dynamic-context-pruning.git"
+        "url": "git+https://github.com/OllyJohnston/opencode-dynamic-context-pruning.git"
     },
     "bugs": {
-        "url": "https://github.com/Tarquinen/opencode-dynamic-context-pruning/issues"
+        "url": "https://github.com/OllyJohnston/opencode-dynamic-context-pruning/issues"
     },
-    "homepage": "https://github.com/Tarquinen/opencode-dynamic-context-pruning#readme",
+    "homepage": "https://github.com/OllyJohnston/opencode-dynamic-context-pruning#readme",
     "author": "tarquinen",
     "license": "AGPL-3.0-or-later",
     "peerDependencies": {
