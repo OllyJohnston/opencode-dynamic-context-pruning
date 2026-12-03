@@ -16,7 +16,12 @@ THE FORMAT OF COMPRESS
     }
   ]
 }
-\`\`\``
+\`\`\`
+
+JSON RULES (the host parses these arguments as JSON):
+- \`summary\` is one JSON string. Escape line breaks and quotes; never emit a raw line break, a raw tab, or a backslash before a character that is not a valid JSON escape.
+- Keep each \`summary\` under about 5 KB. Split a long range into more \`content\` entries instead.
+- One malformed string makes the entire call unparseable, and it is discarded without running.`
 
 export const MESSAGE_FORMAT_EXTENSION = `
 THE FORMAT OF COMPRESS
@@ -32,4 +37,9 @@ THE FORMAT OF COMPRESS
     }
   ]
 }
-\`\`\``
+\`\`\`
+
+JSON RULES (the host parses these arguments as JSON):
+- \`summary\` is one JSON string. Escape line breaks and quotes; never emit a raw line break, a raw tab, or a backslash before a character that is not a valid JSON escape.
+- Keep each \`summary\` under about 5 KB. Split a long message into narrative prose rather than one very long string.
+- One malformed string makes the entire call unparseable, and it is discarded without running.`

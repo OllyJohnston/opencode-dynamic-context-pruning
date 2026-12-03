@@ -50,6 +50,8 @@ The \`content\` field MUST be an array \`[]\`, even if you only have one range.
 
 8. EXAMPLE OUTPUT FORMAT
 Return ONLY valid JSON. Do not include any prose.
+- **JSON Escaping**: \`summary\` is ONE JSON string. Escape every line break as a backslash-n sequence and every quote as a backslash-quote. NEVER emit a raw line break, a raw tab, or a backslash before a character that is not a valid JSON escape. A single invalid escape makes the whole call unparseable, and the host discards it without running the tool.
+- **Payload Size**: Keep each \`summary\` under about 5 KB of text. If a range needs more detail, split it into two \`content\` entries with adjacent ranges rather than emitting one very long string.
 \`\`\`json
 {
   "topic": "System Research and Bugfix",

@@ -6,6 +6,10 @@ import { tmpdir } from "node:os"
 import { Logger } from "../lib/logger"
 import { PromptStore } from "../lib/prompts/store"
 import { SYSTEM as SYSTEM_PROMPT } from "../lib/prompts/system"
+import {
+    MESSAGE_FORMAT_EXTENSION,
+    RANGE_FORMAT_EXTENSION,
+} from "../lib/prompts/extensions/tool"
 
 function createPromptStoreFixture(overrideContent?: string, overrideFileName = "system.md") {
     const rootDir = mkdtempSync(join(tmpdir(), "opencode-dcp-prompts-"))
@@ -158,7 +162,18 @@ test("prompt store exposes bundled range-mode compress prompt", () => {
         assert.match(runtimePrompts.compressRange, /PREVIOUS BLOCKS & PLACEHOLDERS/)
         assert.match(runtimePrompts.compressRange, /BATCHING/)
         assert.match(runtimePrompts.compressRange, /content` array/)
+        assert.match(runtimePrompts.compressRange, /JSON Escaping/)
+        assert.match(runtimePrompts.compressRange, /Payload Size/)
     } finally {
         fixture.cleanup()
+    }
+})
+
+test("format extensions warn about escaping and payload size", () => {
+    for (const extension of [RANGE_FORMAT_EXTENSION, MESSAGE_FORMAT_EXTENSION]) {
+        assert.match(extension, /JSON RULES/)
+        assert.match(extension, /raw line break/)
+        assert.match(extension, /5 KB/)
+        assert.match(extension, /discarded without running/)
     }
 })

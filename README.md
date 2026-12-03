@@ -43,6 +43,7 @@ The injection engine and prompts were substantially reworked:
 - **Contiguous "visual filter" sweeps.** Prompts force compression from the top of the window, starting immediately after the most recent summary block, so history stays `[summaries] → [active discussion]` instead of fragments.
 - **Compression-first policy.** A mandatory post-compression STOP rule and high-authority nudges ("CRITICAL WARNING", "MANDATORY RECOVERY") ensure the model compresses before continuing.
 - **Anti-hallucination ID rules.** Strict "never guess or numerically increment IDs" rules, with arithmetic-verified boundaries and a fixed 5-message safety gap at the bottom of history.
+- **Parse-safe payloads.** The compress tool description and range prompt both require JSON-escaped summaries and cap each summary at roughly 5 KB, splitting long ranges into multiple entries. The host parses tool arguments before the plugin runs, so one malformed string silently discards the whole call.
 
 ### Other differences
 
